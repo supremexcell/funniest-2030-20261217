@@ -1,29 +1,40 @@
-"""Funniest 2030 Prediction entry.
-
-Writes one wholesome, believable one-line prediction about 2030 to
-entry.txt in the output directory (argv[1], else MAKEFUN_OUTPUT_DIR,
-else OUTPUT_DIR, else /output). Deterministic, standard library only.
-"""
+#!/usr/bin/env python3
+"""Write the competition entry line to entry.txt."""
 
 import hashlib
 import os
 import sys
 from pathlib import Path
 
-LINE = (
+ENTRY_LINE = (
     "By 2030, every home has a robot that folds the laundry "
-    "— and every family still has The Chair where the laundry lives."
+    "\u2014 and every family still has The Chair where the laundry lives."
 )
 
 
 def fail(message):
-    print(f"main.py: {message}", file=sys.stderr)
-    raise SystemExit(1)
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
-def output_dir():
-    if len(sys.argv) > 1:
-        return Path(sys.argv[1])
+def check_line(text):
+    if not 1 <= len(text) <= 160:
+        fail("entry line length must be between 1 and 160 characters")
+    if not text.strip():
+        fail("entry line must not be whitespace only")
+    if "2030" not in text:
+        fail('entry line must contain "2030"')
+    if "\n" in text or "\r" in text:
+        fail("entry line must not contain a newline or carriage return")
+    if "  " in text:
+        fail("entry line must not contain a double space")
+    if not text.endswith("."):
+        fail("entry line must end with a full stop")
+
+
+def resolve_output_dir(argv):
+    if len(argv) > 1:
+        return Path(argv[1])
     for name in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
         value = os.environ.get(name)
         if value:
@@ -31,35 +42,36 @@ def output_dir():
     return Path("/output")
 
 
-def main():
-    if not 1 <= len(LINE) <= 160:
-        fail(f"line is {len(LINE)} characters, outside the 1-160 gate")
-    if not LINE.strip():
-        fail("line is only whitespace")
-    if "2030" not in LINE:
-        fail("line never mentions 2030")
-    if "\n" in LINE or "\r" in LINE:
-        fail("line is not a single line")
-    if "  " in LINE:
-        fail("line contains a double space")
-    if not LINE.endswith("."):
-        fail("line does not end with a full stop")
-
+def ensure_outside_repo(output_dir):
     repo_dir = Path(__file__).resolve().parent
-    out = output_dir()
-    if out.resolve() == repo_dir or repo_dir in out.resolve().parents:
-        fail("output directory is inside the repository")
+    resolved_output = output_dir.expanduser().resolve()
+    try:
+        resolved_output.relative_to(repo_dir)
+    except ValueError:
+        return resolved_output
+    fail("output directory must not be inside the repository directory")
 
-    out.mkdir(parents=True, exist_ok=True)
-    target = out / "entry.txt"
-    target.write_text(LINE, encoding="utf-8")
 
-    written = target.read_bytes()
-    if written.decode("utf-8") != LINE:
-        fail("read-back does not match the intended line")
-    digest = hashlib.sha256(written).hexdigest()
-    print(f"wrote {target} ({len(LINE)} characters, sha256 {digest})")
+def main(argv=None):
+    if argv is None:
+        argv = sys.argv
+
+    check_line(ENTRY_LINE)
+
+    output_dir = ensure_outside_repo(resolve_output_dir(argv))
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    entry_path = output_dir / "entry.txt"
+    entry_path.write_text(ENTRY_LINE, encoding="utf-8")
+
+    written = entry_path.read_text(encoding="utf-8")
+    if written != ENTRY_LINE:
+        fail("entry.txt content does not match the intended line")
+
+    digest = hashlib.sha256(written.encode("utf-8")).hexdigest()
+    print(digest)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
